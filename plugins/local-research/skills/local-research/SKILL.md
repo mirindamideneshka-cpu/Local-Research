@@ -1,9 +1,11 @@
 ---
 name: local-research
-description: Prefetch bounded read-only code research with an AUTO-routed local Ollama scout or deep investigator while Codex continues independent work; verify compact evidence and record outcome feedback. Useful for independent multi-step lookups, causal bugs, cross-layer flows, and broad audits, not one grep.
+description: Delegate bounded, read-only code investigations to a local research subagent while the primary cloud AI agent continues independent work. Verify source evidence before using the report.
 ---
 
-Use `prefetch_research(project, question, mode="auto")` → immediately continue an independent branch → `research_status(job_id)` / `research_result(job_id)` at a natural synchronization point. AUTO ranks approved Ollama models from `config.json` using their tiers, the task profile and local feedback. A single configured model handles all task profiles. Pass a configured alias or exact model ID to choose a model explicitly.
+Local Research acts as a local, read-only research subagent for the primary cloud AI agent. Delegate a bounded code investigation with `prefetch_research(project, question, mode="auto")`, continue an independent part of the task while the local model works, then call `research_status(job_id)` and `research_result(job_id)` when the findings are needed. The primary agent verifies the evidence and decides how to use it.
+
+AUTO ranks approved Ollama models from `config.json` using their tiers, the task profile and local feedback. A single configured model handles all task profiles. Pass a configured alias or exact model ID to choose a model explicitly.
 
 To use Strata, start its loopback server and explicitly select a model configured with `"backend": "strata"`. Set `STRATA_API_KEY` in the MCP or CLI environment if the server uses a custom key.
 
