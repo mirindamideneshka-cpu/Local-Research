@@ -9,13 +9,8 @@
     "launcher": "",
     "key_db": ""
   },
-  "default_scout": "yousefburhanahmad/spark-x2.5-4b:q8",
-  "large_investigator": "hf.co/iamhsouna/Huihui-Qwen-AgentWorld-35B-A3B-abliterated-GGUF:Q4_K_M",
   "allowed_models": [
-    "yousefburhanahmad/spark-x2.5-4b:q8",
-    "hf.co/iamhsouna/Huihui-Qwen-AgentWorld-35B-A3B-abliterated-GGUF:Q4_K_M",
-    "hf.co/huihui-ai/Huihui-Laguna-S-2.1-abliterated-GGUF:Laguna-S-2.1-abliterated-Q3_K.gguf",
-    "swift-1.5-iq2_xs",
+    "your-ollama-model:tag",
     "freellmapi/auto"
   ],
   "model_endpoints": {},
@@ -34,17 +29,19 @@
   "job_timeout_seconds": 900,
   "queue_timeout_seconds": 1800,
   "keep_alive": "10m",
-  "secondary_scout": null,
   "model_stores": {},
   "ollama_binaries": {},
   "model_aliases": {
-    "fast": "yousefburhanahmad/spark-x2.5-4b:q8",
-    "gemma26b": "hf.co/iamhsouna/Huihui-Qwen-AgentWorld-35B-A3B-abliterated-GGUF:Q4_K_M",
-    "laguna": "hf.co/huihui-ai/Huihui-Laguna-S-2.1-abliterated-GGUF:Laguna-S-2.1-abliterated-Q3_K.gguf",
-    "qwen-flash-next": "swift-1.5-iq2_xs",
     "freellmapi": "freellmapi/auto"
   },
   "model_registry": {
+    "your-ollama-model:tag": {
+      "tier": "fast",
+      "timeout_seconds": 900,
+      "max_steps": 6,
+      "max_tool_calls": 10,
+      "num_predict": 1000
+    },
     "freellmapi/auto": {
       "tier": "deep_causal",
       "backend": "freellmapi",
@@ -56,42 +53,6 @@
       "max_steps": 4,
       "max_tool_calls": 6,
       "num_predict": 1800
-    },
-    "swift-1.5-iq2_xs": {
-      "tier": "deep_causal",
-      "backend": "strata",
-      "capabilities": [
-        "tools"
-      ],
-      "timeout_seconds": 900,
-      "max_steps": 4,
-      "max_tool_calls": 6,
-      "num_predict": 500
-    },
-    "yousefburhanahmad/spark-x2.5-4b:q8": {
-      "tier": "fast",
-      "endpoint": "http://127.0.0.1:11434",
-      "timeout_seconds": 900,
-      "max_steps": 4,
-      "max_tool_calls": 6,
-      "num_predict": 500
-    },
-    "hf.co/iamhsouna/Huihui-Qwen-AgentWorld-35B-A3B-abliterated-GGUF:Q4_K_M": {
-      "tier": "deep_causal",
-      "endpoint": "http://127.0.0.1:11434",
-      "timeout_seconds": 900,
-      "max_steps": 4,
-      "max_tool_calls": 6,
-      "num_predict": 500
-    },
-    "hf.co/huihui-ai/Huihui-Laguna-S-2.1-abliterated-GGUF:Laguna-S-2.1-abliterated-Q3_K.gguf": {
-      "tier": "deep_broad",
-      "disable_timeout": true,
-      "endpoint": "http://127.0.0.1:11434",
-      "timeout_seconds": 900,
-      "max_steps": 4,
-      "max_tool_calls": 6,
-      "num_predict": 500
     }
   },
   "observed_models": {},
