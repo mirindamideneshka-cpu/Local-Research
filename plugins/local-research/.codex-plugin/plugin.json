@@ -1,0 +1,14 @@
+{
+  "name": "local-research",
+  "version": "1.0.0",
+  "description": "Bounded local Ollama research for Codex.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "LocalResearch",
+    "shortDescription": "Local Ollama code research",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Read"
+    ]
+  }
+}
