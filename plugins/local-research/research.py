@@ -227,7 +227,7 @@ def fingerprint(root):
 
 def select_model(conf, task_type='scout', model=None):
     """Backward-compatible selector used by older scripts; new calls use router.route."""
-    mode='fast' if task_type in ('scout','config','history') else 'auto'
+    mode='fast' if task_type in ('scout','config','history') and 'fast' in conf.get('model_aliases', {}) else 'auto'
     return router.route(conf,task_type,mode=mode,model=model)['selected_model']
 
 def _available(model):
@@ -240,12 +240,13 @@ def _available(model):
             raise ValueError(f'FreeLLMAPI does not list an available model {requested}')
         return True
     if backend == 'strata':
+        requested = conf['model_registry'][model].get('request_model', model)
         try:
             response = strata_api(conf, '/models', timeout=3)
         except OSError as exc:
-            raise ValueError('Strata unavailable at 127.0.0.1:8088; start the Huihui preset and check STRATA_API_KEY') from exc
-        if not any(item.get('id') == model for item in response.get('data', [])):
-            raise ValueError(f'Strata does not list model {model}; check the Huihui preset')
+            raise ValueError('Strata unavailable at 127.0.0.1:8088; start the server and check STRATA_API_KEY') from exc
+        if not any(item.get('id') == requested for item in response.get('data', [])):
+            raise ValueError(f'Strata does not list model {requested}')
         return True
     ensure_endpoint(model)
     return model in [m['name'] for m in api('/api/tags',model=model).get('models',[])]
@@ -256,32 +257,41 @@ def model_capabilities(conf, model):
     return api('/api/show', {'model': model}, model=model).get('capabilities', [])
 
 def choose(conf, question, mode, model, task_class, profile, seed_query, seed_paths, exclude=None):
-    loaded=[]
-    if mode == 'auto' and not model:
-        try:loaded += [m['name'] for m in api('/api/ps',model=conf['model_aliases']['fast']).get('models',[])]
-        except OSError:pass
-    decision=router.route(conf,question,mode=mode,model=model,task_class=task_class,profile=profile,history=telemetry.read(STORE),exclude=exclude,loaded=set(loaded))
-    preferred=decision['selected_model'];manual=(model is not None or mode!='auto')
-    try:
-        present=_available(preferred)
-    except OSError:
-        present=False
-    if present:return decision
-    if manual:raise ValueError(f'manually selected model unavailable: {preferred}')
-    fallbacks=[]
-    if decision['tier']=='deep':
-        fallbacks=[m for m in (conf['model_aliases']['gemma26b'],conf['model_aliases']['laguna']) if m!=preferred]
-    fallbacks.append(conf['model_aliases']['fast'])
-    for candidate in fallbacks:
+    manual = model is not None or mode != 'auto'
+    excluded = set(exclude or ())
+    candidates = router.auto_models(conf, excluded) if not manual else {}
+    lookup_model = next(iter(candidates), None)
+    loaded = set()
+    if lookup_model is not None:
         try:
-            if _available(candidate):
-                decision['fallback_from']=preferred;decision['selected_model']=candidate
-                decision['tier']=conf['model_registry'][candidate]['tier']
-                decision['confidence']=round(decision['confidence']*.65,2)
-                decision['reasons'].append('preferred model unavailable; deterministic local fallback')
-                return decision
-        except OSError:continue
-    raise ValueError('no configured local research model is available; no download or cloud fallback')
+            loaded.update(item['name'] for item in api('/api/ps', model=lookup_model).get('models', []))
+        except OSError:
+            pass
+    history = telemetry.read(STORE)
+    unavailable = []
+    while True:
+        decision = router.route(
+            conf, question, mode=mode, model=model, task_class=task_class,
+            profile=profile, history=history, exclude=excluded, loaded=loaded,
+        )
+        selected = decision['selected_model']
+        try:
+            present = _available(selected)
+        except OSError:
+            present = False
+        if present:
+            if unavailable:
+                decision['fallback_from'] = unavailable[0]
+                decision['confidence'] = round(decision['confidence'] * .65, 2)
+                decision['reasons'].append('preferred models unavailable: ' + ', '.join(unavailable))
+            return decision
+        if manual:
+            raise ValueError(f'manually selected model unavailable: {selected}')
+        unavailable.append(selected)
+        excluded.add(selected)
+        if not candidates.keys() - excluded:
+            raise ValueError('no configured local research model is available; no download or cloud fallback')
+
 
 def prefetch_research(project, question, model=None, max_steps=None, handoff=None, seed_query=None, seed_paths=None, task_type='scout', evidence=None, mode='auto', task_class='auto', research_profile=None, reroute_of=None):
     conf = cfg()
@@ -646,7 +656,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('action', choices=['prefetch','status','result','worker','models','handoff'])
     p.epilog = (
-        'Use --mode qwen-flash-next for the local Strata Huihui preset. '
+        'Use a configured alias or exact model ID to select a model. '
         'Use --mode freellmapi to opt in to gateway routing that may send the question and excerpts to external providers.'
     )
     p.add_argument('id', nargs='?'); p.add_argument('--project'); p.add_argument('--question'); p.add_argument('--model'); p.add_argument('--mode',default='auto');p.add_argument('--task-class',default='auto');p.add_argument('--profile-json');p.add_argument('--reroute-of');p.add_argument('--max-steps',type=int); p.add_argument('--handoff'); p.add_argument('--facts'); p.add_argument('--session',default='manual'); p.add_argument('--raw',action='store_true');p.add_argument('--seed-query');p.add_argument('--seed-path',action='append');p.add_argument('--task-type',default='scout');p.add_argument('--evidence-file');p.add_argument('--parent-used-result',choices=['true','false']);p.add_argument('--verified-findings',type=int);p.add_argument('--rejected-findings',type=int);p.add_argument('--useful-findings',type=int);p.add_argument('--result-quality',type=int)
