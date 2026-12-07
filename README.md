@@ -1,6 +1,14 @@
 # Local Research for Codex
 
-Local Research queues bounded, read-only code investigations while Codex continues its work. The MCP server exposes `prefetch_research`, `research_status`, and `research_result`. The CLI can also submit jobs and read their results. Reports include source evidence and freshness information.
+Local Research is a local research subagent for a primary cloud AI agent such as Codex. The cloud agent delegates a bounded, read-only code investigation and continues an independent part of the task while the local model works.
+
+## Parallel workflow
+
+1. The primary agent calls `prefetch_research` with a focused question and receives a job ID.
+2. While the local subagent investigates, the primary agent continues work that does not depend on its findings.
+3. When the findings are needed, the primary agent checks `research_status`, retrieves the report with `research_result`, and verifies the cited source evidence before using it.
+
+These tools are available through MCP. The CLI can also submit jobs and retrieve results. See the [Codex skill guide](plugins/local-research/skills/local-research/SKILL.md) for delegation guidance and report verification.
 
 ## Setup on Windows
 
