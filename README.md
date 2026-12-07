@@ -13,7 +13,7 @@ Copy-Item .\plugins\local-research\config.example.json .\plugins\local-research\
 & .\.venv\Scripts\python.exe .\plugins\local-research\research.py models
 ```
 
-In `config.json`, match the default and deep model IDs, the allowlist, aliases, and model registry to your installed models. The example preserves the original routing profiles. For automatic Ollama startup, fill `model_stores` and `ollama_binaries` with absolute paths keyed by port. For Serena tools, install Serena and set its executable in `serena` or put it on PATH.
+Replace `your-ollama-model:tag` in `allowed_models` and as a key under `model_registry` with the exact ID returned by `research.py models`. One model is enough for all AUTO tasks. To add more, repeat its registry entry and add each ID to the allowlist. Use `fast` for quick lookups, `deep_causal` for tracing causes and `deep_broad` for broad investigations. AUTO ranks configured Ollama models by task profile and local feedback. The `model_aliases` map is optional for manual selection. For automatic Ollama startup, fill `model_stores` and `ollama_binaries` with absolute paths keyed by port. For Serena tools, install Serena and set its executable in `serena` or put it on PATH.
 
 ## Connect Codex
 
@@ -43,7 +43,7 @@ $cli = '.\plugins\local-research\research.py'
 
 ## Optional integrations
 
-- **Strata.** Start your local server on port 8088. Match the `qwen-flash-next` alias to the model ID exposed by Strata. Set `STRATA_API_KEY` in the server or CLI process environment if your preset uses a custom key.
+- **Strata.** Start your local server on port 8088. Add the exact ID exposed by Strata to `allowed_models` and `model_registry`. Use the same policy fields as for Ollama and add `"backend": "strata"` and `"capabilities": ["tools"]`. Select the ID explicitly with `--mode` or define a `model_aliases` entry. Set `STRATA_API_KEY` in the server or CLI process environment if your preset uses a custom key.
 - **FreeLLMAPI.** Start your gateway on port 3001 and set `FREELLMAPI_API_KEY` in the process environment. You can also configure a local `key_db` and a gateway `launcher`. Explicit `freellmapi` mode can send questions and source excerpts to external providers. AUTO uses Ollama.
 - **Graphify.** Existing project-local `graphify-out/graph.json` files can be queried. To refresh enrolled scopes, supply a compatible `graph_worker` (takes the manifest file containing `files`, `out` and `root`) and a local `graph-projects.json` mapping project paths to entries with a `scope` list.
 - **Handoff.** Set `checkpoint_script` to a compatible Git checkpoint script before invoking the `handoff` command.
