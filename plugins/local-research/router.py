@@ -70,9 +70,19 @@ def _history_adjustments(history, task_class, candidates, minimum, time_sensitiv
             out[model]+=technical;reasons[model].append(f'{len(runs)} technical runs adjust score {technical:+.2f}')
     return out,reasons
 
+def auto_models(conf, exclude=()):
+    """Return approved Ollama models that can participate in AUTO routing."""
+    approved = set(conf['allowed_models'])
+    return {
+        model: policy for model, policy in conf['model_registry'].items()
+        if model in approved and model not in exclude
+        and policy.get('backend', 'ollama') == 'ollama'
+    }
+
+
 def route(conf, question, mode='auto', model=None, task_class='auto', profile=None, history=None, exclude=None, loaded=None):
     """Return selected model and an auditable decision. Availability is checked by caller."""
-    registry=conf['model_registry']; aliases=conf['model_aliases']; history=history or []; exclude=set(exclude or [])
+    registry=conf['model_registry']; aliases=conf.get('model_aliases', {}); history=history or []; exclude=set(exclude or [])
     if model: mode=model
     if mode != 'auto' and mode not in aliases and mode not in registry:
         raise ValueError(f"mode must be auto, {', '.join(aliases)}, or an approved exact model ID")
@@ -81,23 +91,45 @@ def route(conf, question, mode='auto', model=None, task_class='auto', profile=No
     if chosen_class not in TASK_CLASSES: raise ValueError('unknown task_class')
     if mode!='auto':
         selected=aliases.get(mode,mode)
-        if selected not in registry: raise ValueError('manual model is not in registry')
+        if selected not in registry or selected not in conf['allowed_models']:
+            raise ValueError('manual model is not approved in the local registry')
         return {'selected_model':selected,'requested_mode':mode,'tier':registry[selected]['tier'],'task_class':chosen_class,'profile':features,'confidence':1.0,'reasons':['manual override'],'scores':{selected:1.0},'history_samples':0}
     fast_score=(2-features['reasoning_depth'])+(2-features['search_breadth'])+(2-features['ambiguity'])+features['time_sensitivity']
     deep_score=features['reasoning_depth']+features['search_breadth']+features['ambiguity']+features['cross_subsystem_complexity']
-    fast=aliases['fast'];gemma=aliases['gemma26b'];laguna=aliases['laguna']
-    if fast_score>=5 and deep_score<=3 and fast not in exclude:
-        return {'selected_model':fast,'requested_mode':'auto','tier':'fast','task_class':chosen_class,'profile':features,'confidence':round(min(.92,.68+.04*(fast_score-deep_score)),2),'reasons':['bounded lookup profile; deep model would not repay cold load'],'scores':{fast:fast_score/8},'history_samples':0}
-    candidates=[m for m in (gemma,laguna) if m not in exclude]
-    if not candidates: candidates=[fast]
-    scores={gemma:.15+.16*features['reasoning_depth']+.13*features['ambiguity']+.14*features['cross_subsystem_complexity'],laguna:.12+.15*features['search_breadth']+.12*features['tool_intensity']+.13*features['evidence_volume']}
-    reasons={gemma:['causal prior from reasoning/ambiguity/cross-subsystem profile'],laguna:['broad prior from breadth/tool/evidence profile']}
+    eligible = auto_models(conf, exclude)
+    if not eligible:
+        raise ValueError('AUTO requires an approved Ollama model other than any model already tried')
+
+    tiers = {model: policy['tier'] for model, policy in eligible.items()}
+    fast = [model for model, tier in tiers.items() if tier == 'fast']
+    deep = [model for model, tier in tiers.items() if tier in ('deep_causal', 'deep_broad')]
+    lookup = fast_score >= 5 and deep_score <= 3
+    candidates = ((fast or deep) if lookup else (deep or fast)) or list(eligible)
+    priors = {
+        'fast': (fast_score / 8, 'fast prior from the bounded lookup profile'),
+        'deep_causal': (
+            .15 + .16 * features['reasoning_depth'] + .13 * features['ambiguity']
+            + .14 * features['cross_subsystem_complexity'],
+            'causal prior from reasoning, ambiguity and cross-subsystem complexity',
+        ),
+        'deep_broad': (
+            .12 + .15 * features['search_breadth'] + .12 * features['tool_intensity']
+            + .13 * features['evidence_volume'],
+            'broad prior from search breadth, tool intensity and evidence volume',
+        ),
+    }
+    scores = {}
+    reasons = {}
+    for model in candidates:
+        scores[model], reason = priors.get(tiers[model], (0, 'configured Ollama model'))
+        reasons[model] = [reason]
     adjustments,hreasons=_history_adjustments(history,chosen_class,candidates,conf.get('router_min_history',3),features['time_sensitivity'])
     for m in candidates:scores[m]=scores.get(m,0)+adjustments[m];reasons[m]+=hreasons[m]
     for m in candidates:
         if m in (loaded or []):scores[m]+=.03;reasons[m].append('already loaded locally (+0.03 weak tie-breaker)')
-    selected=max(candidates,key=lambda m:(scores[m],m==gemma))
+    selected=max(candidates,key=lambda m: (scores[m], tiers[m] == 'deep_causal'))
     other=max((scores[m] for m in candidates if m!=selected),default=scores[selected]-.5)
     relevant=sum(1 for r in history if r.get('task_class')==chosen_class and r.get('model')==selected and r.get('event') in ('completed','feedback'))
     confidence=min(.95,.58+min(.22,max(0,scores[selected]-other)*.3)+min(.12,relevant*.02))
-    return {'selected_model':selected,'requested_mode':'auto','tier':'deep','task_class':chosen_class,'profile':features,'confidence':round(confidence,2),'reasons':reasons[selected],'scores':{m:round(scores[m],3) for m in candidates},'history_samples':relevant}
+    tier = 'fast' if lookup and tiers[selected] == 'fast' else 'deep'
+    return {'selected_model':selected,'requested_mode':'auto','tier':tier,'task_class':chosen_class,'profile':features,'confidence':round(confidence,2),'reasons':reasons[selected],'scores':{m:round(scores[m],3) for m in candidates},'history_samples':relevant}
